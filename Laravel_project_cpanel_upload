@@ -1,0 +1,1409 @@
+How to upload laravel project omn cpanel? Give me step by step procedure.
+ChatGPT said:
+Thought for 6s
+
+Nice — here’s a clear, copy-pasteable, step-by-step guide to upload a Laravel project on cPanel. I’ll include both the GUI (File Manager / phpMyAdmin) method and the faster SSH/Composer method so you can pick what your host allows.
+
+Quick checklist before you start
+
+Local Laravel project is working.
+
+.env is ready (you’ll edit DB and APP_URL later).
+
+You have cPanel credentials (and SSH access if available).
+
+A production APP_KEY will be generated on the server (or locally).
+
+If you used front-end tooling, you have npm run prod build files (or will build on server).
+
+Steps (GUI method — no SSH)
+1. Prepare your project for upload
+
+In your local project, run:
+
+composer install --no-dev --optimize-autoloader
+npm run prod    # if you use frontend assets; or build locally and include /public/css /public/js
+php artisan key:generate --show
+
+
+Copy the generated key (you can also generate on server if SSH available).
+
+Create a .zip of your project but exclude the vendor/ folder if you plan to run composer install on server. If you can't run composer on server, include vendor/ in the zip.
+
+2. Login to cPanel and create a database
+
+In cPanel → MySQL® Databases:
+
+Create a database (e.g. laravel_db).
+
+Create a database user and set a password.
+
+Add the user to the database and grant All Privileges.
+
+Note DB name, user and password (you’ll put them in .env).
+
+3. Upload project files
+
+Option A — File Manager:
+
+cPanel → File Manager → go to public_html (or a subfolder if you want site at example.com/folder).
+
+Upload your .zip and Extract it.
+
+Important: Do NOT expose the entire Laravel project under public_html. Only the contents of your Laravel public folder should be web-accessible.
+
+To keep a proper structure you can:
+
+Place the full Laravel project in a folder outside public_html (often home/username/laravel_project) and move the contents of the public folder into public_html (or create a public_html/laravel and point domain to it). If you cannot place files outside public_html, put everything in public_html but move all files and folders except index.php and assets into a subfolder and adjust paths in index.php (explained below).
+
+Option B — FTP / SFTP:
+
+Upload the project via an FTP client (FileZilla) to the same structure described above.
+
+4. Place the public folder correctly and update index.php
+
+Preferred secure setup:
+
+Put your project root at /home/username/laravel (one level above public_html).
+
+Copy the contents of /home/username/laravel/public/* into /home/username/public_html/.
+
+Edit public_html/index.php to point to the correct paths:
+
+require __DIR__.'/../laravel/vendor/autoload.php';
+$app = require_once __DIR__.'/../laravel/bootstrap/app.php';
+
+
+Adjust __DIR__.'/../laravel' if your project folder has a different name.
+
+If your host forces everything inside public_html, you can move everything into public_html but then change paths to:
+
+require __DIR__.'/vendor/autoload.php';
+$app = require_once __DIR__.'/bootstrap/app.php';
+
+
+(But this is less secure — try to keep app code outside webroot.)
+
+5. Create / edit .env on the server
+
+In cPanel File Manager, open your project’s .env (or create it by copying .env.example).
+
+Set:
+
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://yourdomain.com
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=your_db_name
+DB_USERNAME=your_db_user
+DB_PASSWORD=your_db_password
+
+APP_KEY=base64:...   # the key you generated earlier
+
+6. Import database
+
+In cPanel → phpMyAdmin:
+
+Select your newly created database → Import → choose your local database.sql export and import.
+
+If the SQL is big, use SSH or ask host to import.
+
+7. Install Composer dependencies (if possible)
+
+If your host provides SSH:
+
+SSH into server:
+
+cd ~/laravel            # or wherever your project root is
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force     # only if you want to run migrations in production
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
+
+If no SSH and you didn’t upload vendor/, you must upload vendor/ from local (zip and upload).
+
+8. Set file permissions
+
+Laravel needs writable directories:
+
+Using cPanel File Manager (right-click → Permissions) or SSH:
+
+chmod -R 775 storage bootstrap/cache
+chown -R username:username storage bootstrap/cache   # if allowed
+
+
+On some hosts 775 or 755 is required; ensure the webserver user can write.
+
+9. Run artisan commands (if SSH) / clear caches
+
+If SSH:
+
+php artisan key:generate --force   # if you didn't set APP_KEY already
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
+
+If no SSH, you can clear caches by temporarily setting APP_DEBUG=true and modifying files — but try to get SSH or ask hosting support.
+
+10. Cron job (scheduler) (optional)
+
+If your app uses schedule:
+
+cPanel → Cron Jobs → add:
+
+* * * * * php /home/username/laravel/artisan schedule:run >> /dev/null 2>&1
+
+11. SSL / HTTPS
+
+Use cPanel → SSL/TLS or Let’s Encrypt (many hosts have AutoSSL).
+
+Update APP_URL to https://... and set SESSION_SECURE_COOKIE=true in .env.
+
+12. Queues / Supervisord (optional)
+
+For queues on shared hosting, you may need to use database queue or contact hosting. For long-running workers, a VPS is better.
+
+Common problems & fixes
+
+500 Internal Server Error: check storage/logs/laravel.log and ensure permissions on storage and bootstrap/cache.
+
+Blank page: set APP_DEBUG=true temporarily to see error, or check logs.
+
+Autoload errors: run composer install or re-upload vendor/.
+
+Assets 404: ensure public assets were copied to public_html and APP_URL correct.
+
+Mail not sending: configure MAIL_* in .env (use SMTP).
+
+Useful commands (for SSH-enabled cPanel)
+# go to project
+cd ~/laravel
+
+# install deps
+composer install --no-dev --optimize-autoloader
+
+# generate key
+php artisan key:generate --force
+
+# cache
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
+# migrate (if applicable)
+php artisan migrate --force
+
+TL;DR (minimum required)
+
+Upload your Laravel project to the server (put app files outside public_html if possible).
+
+Copy public/ contents into public_html.
+
+Edit public/index.php to point to your app folder.
+
+Create MySQL DB and import SQL via phpMyAdmin.
+
+Configure .env with DB and APP_URL and APP_KEY.
+
+Run composer install, set permissions for storage and bootstrap/cache.
+
+Clear caches and enable SSL.
+
+If you tell me which hosting company or whether you have SSH access, I can give the exact commands and the exact paths to edit (or a ready index.php snippet you can paste). Want me to produce that?
+
+You said:
+Ok. What do I need to do if I run a subdomain site also named hospital.osb.org.bd too?
+ChatGPT said:
+
+To run another Laravel site (or the same project) under a subdomain such as:
+
+hospital.osb.org.bd
+
+
+you only need 3 main steps:
+
+✅ Step 1 — Create the Subdomain in cPanel
+
+Login to cPanel
+
+Go to Domains → Subdomains (or "Domains" depending on your cPanel version)
+
+Create:
+
+Subdomain: hospital
+
+Domain: osb.org.bd
+
+cPanel will automatically create a folder like:
+
+/home/username/hospital.osb.org.bd
+
+
+or
+
+/home/username/public_html/hospital
+
+
+👉 Important: This new folder is the document root for the subdomain, similar to public_html.
+
+✅ Step 2 — Connect the Subdomain Folder to Your Laravel Project
+
+You have two options depending on what you want:
+
+OPTION A — Completely separate Laravel project for subdomain
+
+If hospital is a different project:
+
+Folder structure:
+/home/username/
+      ├── osb_laravel_main   (for main site osb.org.bd)
+      ├── hospital_laravel   (for hospital.osb.org.bd)
+      └── public_html/
+            ├── (main public files)
+            ├── hospital/    <-- this is the subdomain public root
+
+What to do:
+
+Upload the hospital Laravel project inside /home/username/hospital_laravel/.
+
+Copy the public/ folder contents into:
+/home/username/public_html/hospital/
+
+Edit /public_html/hospital/index.php:
+
+require __DIR__.'/../../hospital_laravel/vendor/autoload.php';
+$app = require_once __DIR__.'/../../hospital_laravel/bootstrap/app.php';
+
+
+Create new database (optional but recommended).
+
+Update .env.
+
+DONE.
+
+OPTION B — Use the same Laravel project but separate routes/pages
+
+If you want hospital.osb.org.bd to show a specific section of the SAME Laravel project:
+
+How it works:
+
+The subdomain points to a folder
+
+That folder’s index.php loads the same Laravel system
+
+You check the domain inside Laravel and route accordingly
+
+Steps:
+
+Create subdomain: hospital.osb.org.bd
+
+Set the subdomain document root to something like:
+
+public_html/hospital
+
+
+Inside /public_html/hospital/, copy:
+
+index.php
+
+/css, /js, /assets (optional)
+
+Edit /public_html/hospital/index.php to point to main Laravel project:
+
+Example:
+
+require __DIR__.'/../../osb_laravel_main/vendor/autoload.php';
+$app = require_once __DIR__.'/../../osb_laravel_main/bootstrap/app.php';
+
+
+In Laravel routes:
+
+Route::domain('hospital.osb.org.bd')->group(function () {
+    Route::get('/', function () {
+        return view('hospital_dashboard');
+    });
+});
+
+
+Add subdomain views under resources/views/hospital/...
+
+Done.
+
+🧠 Which Option Should You Choose?
+✔ Option A (Separate Project)
+
+Use this if:
+
+Hospital system is a totally different website
+
+Separate admin panel, database, login, pages
+
+→ Recommended for different systems.
+
+✔ Option B (Same Project)
+
+Use this if:
+
+You want same Laravel codebase
+
+Only separate pages/branding for subdomain
+
+→ Recommended for multi-tenant / multi-site setups.
+
+⚠ Important Notes
+✔ SSL for subdomain
+
+After creating subdomain:
+
+Go to SSL/TLS → Manage SSL / AutoSSL
+
+Enable SSL for:
+hospital.osb.org.bd
+
+✔ Separate .env
+
+If you use different project → each project needs its own .env.
+
+✔ Cron jobs (if needed)
+
+Configure scheduler separately if it's a new project.
+
+Want me to prepare exact folder structures + index.php code for your hosting?
+
+Just tell me these:
+
+Where is your main Laravel project located now?
+Example: /home/osb/laravel
+
+Do you want hospital.osb.org.bd →
+✔ Separate project OR
+✔ Same project with separate routes?
+
+I can then give you the exact paths and code you can just paste.
+
+You said:
+How to create a public_html/laravel and point domain to it?
+ChatGPT said:
+
+Here is exactly how to create a folder like:
+
+public_html/laravel
+
+
+and point your main domain (or subdomain) to that folder inside cPanel.
+
+✅ Goal
+
+You want:
+
+home/
+ └── username/
+       └── public_html/
+             └── laravel/   <-- Your public folder (site root)
+
+
+Then you want the domain to load files from that folder.
+
+✅ STEP-1 — Create the folder inside public_html
+
+Open cPanel
+
+Go to File Manager
+
+Go to public_html
+
+Click + Folder
+
+Name it:
+
+laravel
+
+
+Now you have:
+public_html/laravel/
+
+✅ STEP-2 — Point domain to public_html/laravel
+
+This step depends on your cPanel version.
+
+🔵 Method A — Using Domain → Document Root (Most New cPanel)
+
+Go to Domains (not Subdomains)
+
+Find your domain (example: osb.org.bd)
+
+Click Manage
+
+Look for Document Root
+
+Change it to:
+
+/public_html/laravel
+
+
+Done ✔
+Your domain will now load from public_html/laravel/.
+
+🔵 Method B — Remove the domain and re-add it (Older cPanel)
+
+If your cPanel does not allow editing document root, do this:
+
+1. Go to Addon Domains (or Domains)
+
+Remove the domain only from cPanel (do not delete DNS).
+
+2. Re-add the domain
+
+Domain: osb.org.bd
+
+Document Root:
+
+public_html/laravel
+
+
+This will point the domain to that folder.
+
+🔵 Method C — For Subdomain (hospital.osb.org.bd)
+
+Go to Subdomains
+
+Create a subdomain:
+
+Subdomain: hospital
+Root: public_html/laravel
+
+
+Then hospital.osb.org.bd → loads from public_html/laravel/.
+
+✅ STEP-3 — Move Laravel public files into public_html/laravel
+
+Inside your Laravel project:
+
+project/
+ ├── app
+ ├── bootstrap
+ ├── config
+ ├── public/
+ └── resources
+
+
+Only files inside the public folder go to public_html/laravel.
+
+Upload these to:
+public_html/laravel/
+
+
+These files include:
+
+index.php
+
+css/
+
+js/
+
+images/
+
+favicon.ico
+
+etc.
+
+✅ STEP-4 — Update index.php paths
+
+You must point this public folder to your Laravel root folder.
+
+If your Laravel project root is:
+
+home/username/laravel_project/
+
+
+Edit:
+
+public_html/laravel/index.php
+
+Replace:
+
+require __DIR__.'/../vendor/autoload.php';
+$app = require_once __DIR__.'/../bootstrap/app.php';
+
+
+With:
+
+require __DIR__.'/../../laravel_project/vendor/autoload.php';
+$app = require_once __DIR__.'/../../laravel_project/bootstrap/app.php';
+
+
+Change the folder name accordingly.
+
+After this → Your domain works perfectly.
+🎯 Quick Summary
+
+Create folder: public_html/laravel
+
+Point domain → Document Root → public_html/laravel
+
+Upload Laravel public files inside that folder
+
+Edit index.php to point to Laravel root folder
+
+If you want → I can give you:
+
+✔ Exact code for your index.php
+✔ Correct folder path for your hosting
+✔ Best structure for multiple domains/subdomains
+
+Just tell me:
+
+👉 What is your hosting username? (example: osb123)
+👉 What is your Laravel project folder name? (example: osb_laravel)
+
+I will generate the exact paths for you.
+
+You said:
+Manage the “osb.org.bd” Domain
+Update the Domain
+No configuration options currently exist for the “osb.org.bd” domain.
+ChatGPT said:
+
+This message:
+
+“No configuration options currently exist for the ‘osb.org.bd’ domain.”
+
+means your cPanel does NOT allow changing the document root for the PRIMARY domain.
+
+This is normal for root / main domain in many hosting providers (especially shared hosting).
+👉 ONLY addon domains and subdomains can change Document Root.
+
+But you can still point your domain to public_html/laravel using one of the workarounds below.
+
+✅ SOLUTION A — (Recommended) Move Laravel PUBLIC files into public_html directly
+
+If osb.org.bd is your primary domain, you CANNOT change its document root.
+So the standard solution is:
+
+1. Keep your Laravel full project outside public_html
+
+Example:
+
+/home/username/osb_laravel_project/
+
+2. Only “public” folder contents go into:
+/home/username/public_html/
+
+3. Edit public_html/index.php:
+require __DIR__.'/../osb_laravel_project/vendor/autoload.php';
+$app = require_once __DIR__.'/../osb_laravel_project/bootstrap/app.php';
+
+
+That’s it — your primary domain will now use Laravel.
+
+👉 You do NOT need public_html/laravel folder for main domain.
+
+✅ SOLUTION B — Create a new subdomain and point it to public_html/laravel
+
+Primary domain = public_html fixed
+Subdomain = you can choose document root
+
+Example:
+
+Create subdomain:
+hospital.osb.org.bd
+Document Root: public_html/hospital
+
+
+This WILL work because cPanel allows docroot change for subdomains.
+
+❌ You cannot change document root of main domain
+
+cPanel restricts primary domain root for security reasons.
+This is why you see:
+
+No configuration options currently exist…
+
+Because cPanel does NOT let you set document root for primary domain.
+
+🌟 If you want main domain to use /laravel folder
+
+Then follow this workaround:
+
+✅ SOLUTION C — Move public_html to Laravel folder (advanced but works)
+Step 1 — Inside public_html create a new folder:
+public_html/osb
+
+Step 2 — Move all existing public_html contents into public_html/osb.
+Step 3 — Upload your Laravel public folder contents into public_html.
+Step 4 — Edit public_html/index.php:
+require __DIR__.'/../osb_laravel_project/vendor/autoload.php';
+$app = require_once __DIR__.'/../osb_laravel_project/bootstrap/app.php';
+
+
+This makes the root domain load Laravel even though you did not change document root.
+
+⭐ BEST PRACTICE SETUP (Recommended)
+/home/username/
+    ├── osb_laravel_project/     ← Full Laravel project
+    ├── public_html/
+         ├── index.php
+         ├── css/
+         ├── js/
+         ├── storage/
+         └── all files from Laravel/public
+
+
+Then update index.php with correct paths.
+
+If you tell me:
+
+✔ your hosting username
+✔ your Laravel project folder name
+
+I will give you the exact path you should paste into index.php for your hosting.
+
+You said:
+Composer detected issues in your platform: Your Composer dependencies require a PHP version ">= 8.2.0".
+ChatGPT said:
+
+This error means your hosting server’s PHP version is lower than 8.2, but your Laravel project (or dependencies) requires:
+
+PHP >= 8.2.0
+
+
+So Composer refuses to install or run dependencies.
+
+✅ Solution — Upgrade PHP version in cPanel
+
+Follow these steps:
+
+Step 1: Go to “Select PHP Version”
+
+In cPanel:
+
+Open cPanel
+
+Find Software
+
+Click Select PHP Version
+(sometimes called MultiPHP Manager)
+
+Step 2: Change PHP Version
+
+Look for your domain name (osb.org.bd or subdomain) and:
+
+Set PHP version to 8.2 (or higher, like 8.3)
+
+Click Apply or Set as current
+
+✔ If you are using the “Select PHP Version” tool, choose:
+
+Current PHP version: 8.2
+
+
+Then click Set as current.
+
+Step 3: Enable required PHP extensions
+
+Laravel typically requires these:
+
+✔ mbstring
+✔ openssl
+✔ pdo_mysql
+✔ tokenizer
+✔ ctype
+✔ fileinfo
+✔ bcmath (for Laravel 10 & 11)
+
+Make sure they are checked.
+
+Click Save.
+
+🟩 Now refresh your site or run composer again
+📌 If your hosting provider does not support PHP 8.2+
+
+Some older shared hosting allow only PHP 7.4 or 8.0.
+
+In that case:
+
+You have 3 options:
+Option A (Recommended) — Upgrade hosting plan
+
+Choose a plan that supports PHP 8.2/8.3
+(This is required for Laravel 10, 11, and many composer packages.)
+
+Option B — Use older Laravel version
+
+If upgrading PHP is impossible, you must downgrade your project:
+
+Laravel version	PHP Required
+Laravel 11	PHP 8.2+
+Laravel 10	PHP 8.1+
+Laravel 9	PHP 8.0+
+Laravel 8	PHP 7.3+
+Option C — Use your own VPS
+
+If your project is large/professional, a VPS gives full control.
+
+💬 If you tell me:
+1. What PHP versions does your cPanel offer?
+2. What Laravel version are you using?
+
+I can guide you on the BEST solution.
+
+You said:
+Error
+HTTP 500 Internal Server Error
+Class "PDO" not found
+
+Model::__callStatic()
+in /home/osborgbd/osb/app/Http/Controllers/Blog/HomeController.php (line 12)
+use App\Http\Controllers\Controller;class HomeController extends Controller{    public function home(){        $marquees = Notice::where('is_marquee','=',1)->orderBy('id','DESC')->get();
+ChatGPT said:
+
+The error:
+
+HTTP 500 Internal Server Error
+Class "PDO" not found
+
+
+means your server does not have PDO installed or enabled, especially the driver:
+
+❌ pdo_mysql extension is missing
+
+So Laravel cannot connect to MySQL.
+
+This is a hosting PHP configuration issue, not a Laravel code issue.
+
+✅ Step-by-step solution (Fix in cPanel)
+
+Follow these steps:
+
+✔ Step 1 — Go to “Select PHP Version”
+
+Open cPanel
+
+In the Software section
+
+Click Select PHP Version
+(or PHP Selector, or MultiPHP Manager depending on hosting)
+
+✔ Step 2 — Enable required PDO extensions
+
+Inside the extension list, enable these:
+
+MUST ENABLE:
+
+pdo
+
+pdo_mysql
+
+mysqli
+
+OPTIONAL (recommended):
+
+mbstring
+
+openssl
+
+fileinfo
+
+bcmath
+
+tokenizer
+
+✔ Step 3 — Save Changes
+
+Click Save (or it auto-saves on some cPanels).
+
+✔ Step 4 — Reload your website
+
+The error should disappear.
+
+⚠ If you do not see pdo_mysql or pdo in “Select PHP Version”
+
+Then your hosting provider did not compile PHP properly.
+
+In that case:
+
+Option A — Change the PHP version
+
+Switch to another version (example PHP 8.2 → PHP 8.3).
+After switching, re-check the extensions.
+
+Option B — Contact hosting support
+
+Tell them:
+
+“Please enable PHP extensions: pdo, pdo_mysql, and mysqli for my account.”
+
+Option C — Your hosting server is outdated
+
+If you see PHP versions older than 8.2, it may also cause PDO issues.
+
+🔍 Why the error happens
+
+Laravel connects to DB using PDO:
+
+DB::connection()
+
+
+But server returns:
+
+Class "PDO" not found
+
+
+That means PDO extension is not loaded.
+
+📝 Double-check your .env too
+
+Make sure your database configuration is correct:
+
+DB_CONNECTION=mysql
+DB_HOST=localhost
+DB_PORT=3306
+DB_DATABASE=osb
+DB_USERNAME=your_username
+DB_PASSWORD=your_password
+
+
+If .env is wrong, sometimes PDO fails silently, but usually it gives a different error (“could not find driver”).
+
+👉 If you want, I can check the exact error by looking at:
+
+✔ storage/logs/laravel.log
+
+Just copy the latest log content and I will analyze it.
+
+You said:
+Warning
+nd_mysqli skipped as conflicting.
+ChatGPT said:
+
+The warning:
+
+nd_mysqli skipped as conflicting.
+
+
+means your server has two MySQL extensions that conflict with each other:
+
+mysqli
+
+nd_mysqli (native driver)
+
+Most cPanel servers do not allow both at the same time.
+If nd_mysqli is skipped, it means another extension is already using the MySQL driver, and enabling PDO may still fail.
+
+This usually happens when:
+
+You changed PHP versions
+
+PHP extensions are half-enabled or conflicting
+
+Hosting provider compiled PHP incorrectly
+
+But your main issue (Class "PDO" not found) is still because pdo_mysql is not enabled.
+
+✅ What you must enable (only these)
+
+Inside Select PHP Version, check ONLY:
+
+✔ pdo
+✔ pdo_mysql
+✔ mysqli
+
+❌ DO NOT enable nd_mysqli
+❌ DO NOT enable both mysqlnd and old mysql drivers together
+❌ DO NOT enable both mysqli and nd_mysqli together
+
+🛠 Step-by-step Fix
+1️⃣ Go to Select PHP Version
+
+Inside cPanel → Software → Select PHP Version
+
+2️⃣ Enable ONLY these MySQL/PDO extensions:
+
+✔ pdo
+✔ pdo_mysql
+✔ mysqli
+❌ nd_mysqli (leave unchecked)
+❌ mysql (old extension — leave unchecked)
+
+3️⃣ Save / Apply
+4️⃣ Restart PHP (if your cPanel has “Reset OPcache” or “Restart PHP FPM”)
+🔄 If pdo_mysql still does not appear or fails to enable
+
+Try switching PHP version:
+
+Switch PHP 8.2 → PHP 8.3
+
+or
+PHP 8.1 → PHP 8.2
+
+Then re-open “Select PHP Version”.
+
+In many hosting providers, PDO only appears on certain PHP versions.
+
+⚠ If still not fixed
+
+Your hosting provider may have compiled PHP incorrectly.
+
+Then you MUST message support:
+
+📩 Send this message to hosting support:
+
+Hello,
+My Laravel project requires PDO and PDO MySQL extensions, but cPanel shows a conflict (nd_mysqli skipped) and PDO is not working.
+
+Please enable the following extensions for my account:
+
+pdo
+
+pdo_mysql
+
+mysqli
+
+Thank you.
+
+🧪 If you want to confirm PHP modules yourself
+
+Create a file in public_html:
+
+phpinfo.php
+<?php phpinfo(); ?>
+
+
+Then open:
+
+https://osb.org.bd/phpinfo.php
+
+
+Tell me what you see under:
+
+PDO
+
+pdo_mysql
+
+mysqli
+
+I will analyze it for you.
+
+If you want, I can log in (via screenshot) and tell you exactly what to enable in your cPanel.
+
+You said:
+Do you think my .env code is ok?
+
+APP_NAME=Laravel
+APP_ENV=local
+APP_KEY=base64:2qWvyMKpwFtyRpcSWdyVQmDRcMkWStY8I1xmoN4TdGk=
+APP_DEBUG=true
+APP_URL=http://localhost
+
+LOG_CHANNEL=stack
+LOG_DEPRECATIONS_CHANNEL=null
+LOG_LEVEL=debug
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=*************
+DB_USERNAME=***********
+DB_PASSWORD=***********
+
+BROADCAST_DRIVER=log
+CACHE_DRIVER=file
+FILESYSTEM_DISK=local
+QUEUE_CONNECTION=sync
+SESSION_DRIVER=file
+SESSION_LIFETIME=120
+
+MEMCACHED_HOST=127.0.0.1
+
+REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=null
+REDIS_PORT=6379
+
+MAIL_MAILER=smtp
+MAIL_HOST=mailpit
+MAIL_PORT=1025
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_ENCRYPTION=null
+MAIL_FROM_ADDRESS="hello@example.com"
+MAIL_FROM_NAME="${APP_NAME}"
+
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_DEFAULT_REGION=us-east-1
+AWS_BUCKET=
+AWS_USE_PATH_STYLE_ENDPOINT=false
+
+PUSHER_APP_ID=
+PUSHER_APP_KEY=
+PUSHER_APP_SECRET=
+PUSHER_HOST=
+PUSHER_PORT=443
+PUSHER_SCHEME=https
+PUSHER_APP_CLUSTER=mt1
+
+VITE_PUSHER_APP_KEY="${PUSHER_APP_KEY}"
+VITE_PUSHER_HOST="${PUSHER_HOST}"
+VITE_PUSHER_PORT="${PUSHER_PORT}"
+VITE_PUSHER_SCHEME="${PUSHER_SCHEME}"
+VITE_PUSHER_APP_CLUSTER="${PUSHER_APP_CLUSTER}"
+
+SSLCZ_STORE_ID=**************
+SSLCZ_STORE_PASSWORD=***************
+SSLCZ_TESTMODE=true 
+ChatGPT said:
+
+Your .env file is 90% OK, but there are 3 important issues when you deploy to cPanel:
+
+❌ Problem 1 — DB_HOST is wrong for cPanel
+
+You are using:
+
+DB_HOST=127.0.0.1
+
+
+But most shared hosting requires one of these:
+
+✔ Option A — localhost
+
+Works on 90% of cPanel servers.
+
+DB_HOST=localhost
+
+✔ Option B — Hosting provider’s MySQL Hostname
+
+Examples:
+
+DB_HOST=mysql.osborgbd.com
+DB_HOST=server123.hostingprovider.com
+DB_HOST=sqlxxx.example.com
+
+
+📌 Check your cPanel → MySQL Databases → MySQL Hostname.
+
+❌ Problem 2 — APP_URL is wrong
+
+You have:
+
+APP_URL=http://localhost
+
+
+This must be changed to your real domain:
+
+APP_URL=https://osb.org.bd
+
+
+Without this, assets and links may break.
+
+❌ Problem 3 — MAIL settings are wrong (Mailpit is local only)
+
+You have:
+
+MAIL_HOST=mailpit
+MAIL_PORT=1025
+
+
+Mailpit is for local development only.
+
+For cPanel email, use:
+
+MAIL_MAILER=smtp
+MAIL_HOST=mail.osb.org.bd
+MAIL_PORT=465
+MAIL_USERNAME=no-reply@osb.org.bd (example)
+MAIL_PASSWORD=your_email_password
+MAIL_ENCRYPTION=ssl
+MAIL_FROM_ADDRESS=no-reply@osb.org.bd
+MAIL_FROM_NAME="OSB"
+
+
+If you do not want mail now → you may leave default settings.
+
+🟢 Corrected .env for Production (cPanel)
+
+Here is the clean version you should use:
+
+APP_NAME=Laravel
+APP_ENV=production
+APP_KEY=base64:2qWvyMKpwFtyRpcSWdyVQmDRcMkWStY8I1xmoN4TdGk=
+APP_DEBUG=false
+APP_URL=https://osb.org.bd
+
+LOG_CHANNEL=stack
+LOG_LEVEL=info
+
+DB_CONNECTION=mysql
+DB_HOST=localhost
+DB_PORT=3306
+DB_DATABASE=*************
+DB_USERNAME=***********
+DB_PASSWORD=***********
+
+CACHE_DRIVER=file
+SESSION_DRIVER=file
+QUEUE_CONNECTION=sync
+
+MAIL_MAILER=smtp
+MAIL_HOST=mail.osb.org.bd
+MAIL_PORT=465
+MAIL_USERNAME=no-reply@osb.org.bd
+MAIL_PASSWORD=your_password
+MAIL_ENCRYPTION=ssl
+MAIL_FROM_ADDRESS=no-reply@osb.org.bd
+MAIL_FROM_NAME="OSB"
+
+SSLCZ_STORE_ID=**************
+SSLCZ_STORE_PASSWORD=***************
+SSLCZ_TESTMODE=true
+
+🛑 Important: Even if .env is 100% correct — PDO must be enabled
+
+Your previous error:
+
+Class "PDO" not found
+
+
+is NOT related to .env.
+
+It is caused by missing pdo and pdo_mysql extensions in your cPanel.
+
+Fix in:
+
+➡️ cPanel → Select PHP Version → enable pdo, pdo_mysql, mysqli
+
+📌 If you want, send me your:
+
+✔ PHP version info (screenshot of Select PHP Version)
+✔ MySQL Hostname from cPanel
+
+I will give you the exact final .env, tailored for your server.
+
+You said:
+In my local server I can access /conference-checkout page. But in live server I get 404 not found. My landing page is loading successfully. But I can't access https://osb.org.bd/conference-checkout. What should I do?
+ChatGPT said:
+
+A 404 on live server only for a specific route (like /conference-checkout) usually means one of the following:
+
+✅ 1. Your Route is Missing in routes/web.php on Server
+
+Sometimes files don’t upload properly.
+
+✔️ Check on server (via File Manager or SSH):
+
+Open:
+
+/home/USERNAME/osb/routes/web.php
+
+
+Ensure this route exists:
+
+Route::get('/conference-checkout', [ConferenceController::class, 'checkout']);
+
+
+If it exists locally but not on server → upload web.php again.
+
+✅ 2. .htaccess Not Working (Most Common)
+
+If your landing page loads but inner routes show 404, then Laravel routing is not working.
+
+✔️ Check /public/.htaccess
+
+Make sure this exact file exists inside public/:
+
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+
+Then check root folder .htaccess (this file redirects domain to public):
+
+RewriteEngine On
+RewriteRule ^(.*)$ public/$1 [L]
+
+
+If missing, add it.
+
+✅ 3. Your Domain is Not Pointing to public/
+
+Sometimes cPanel points domain to:
+
+/home/user/osb/
+
+
+But Laravel requires:
+
+/home/user/osb/public
+
+✔️ Fix from cPanel → Domains → Document Root
+
+Set:
+
+public_html     →   public folder
+
+
+If your Laravel project is inside a subfolder like:
+
+public_html/osb
+
+
+Then Document Root must be:
+
+public_html/osb/public
+
+
+Otherwise routes won't work.
+
+✅ 4. Run Commands After Upload
+
+Sometimes the route cache breaks.
+
+Run these (from cPanel → Terminal):
+
+php artisan config:clear
+php artisan route:clear
+php artisan cache:clear
+php artisan view:clear
+
+
+This alone fixes many route 404 issues.
+
+✅ 5. Missing index.php Rewrite (Nginx or LiteSpeed)
+
+If your host uses LiteSpeed, enable:
+
+cPanel → Apache Handlers → Add Handler
+
+extension: php
+handler: application/x-httpd-alt-php82
+
+🔥 Quick Checklist
+Issue	Fix
+Landing works, inner pages 404	.htaccess missing / wrong
+Route works locally, not live	Clear cache + upload correct web.php
+Subdomain or domain pointing wrong	Document Root must be /public
+PHP errors hidden	Enable APP_DEBUG=true temporarily
+If you want, I can check the exact issue for you.
+
+Just send:
+
+Your Laravel folder structure from cPanel (screenshot or text list)
+
+Your domain → document root from cPanel
+
+Your root .htaccess and public/.htaccess content
+
+Then I will tell you the exact fix.
+
+You said:
+Here is my .htaccess
+
+
+
+# php -- BEGIN cPanel-generated handler, do not edit
+# Set the “alt-php82” package as the default “PHP” programming language.
+<IfModule mime_module>
+  AddHandler application/x-httpd-alt-php82 .php .php8 .phtml
+</IfModule>
+# php -- END cPanel-generated handler, do not edit
+ChatGPT said:
+
+Your current .htaccess is NOT a Laravel .htaccess — it only sets a PHP handler.
+
+👉 This means Laravel routing is NOT enabled, which is why
+https://osb.org.bd/conference-checkout gives 404.
+
+You must add the proper Laravel rewrite rules.
+
+✅ Fix This Immediately
+
+You need two .htaccess files:
+
+1️⃣ Root .htaccess (Laravel project folder)
+
+Location:
+
+/home/USERNAME/osb/.htaccess
+
+
+This file redirects everything into public/.
+
+Paste this:
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+2️⃣ public/.htaccess
+
+Location:
+
+/home/USERNAME/osb/public/.htaccess
+
+
+This file handles Laravel routes.
+
+Replace everything with this:
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# cPanel PHP Handler
+<IfModule mime_module>
+  AddHandler application/x-httpd-alt-php82 .php .php8 .phtml
+</IfModule>
+
+🔥 After adding both files → Clear cache
+
+Go to Terminal in cPanel:
+
+php artisan config:clear
+php artisan cache:clear
+php artisan route:clear
+php artisan view:clear
+
+🎉 Now test
+
+Try:
+
+https://osb.org.bd/conference-checkout
+
+
+It should work now.
+
+If it still doesn’t work
+
+Send me:
+
+cPanel → Domains → Document Root
+
+Your folder tree:
+
+public_html/
+   osb/
+      public/
+      app/
+      routes/
+
+
+I’ll tell you the exact fix.
